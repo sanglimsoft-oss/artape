@@ -1,7 +1,12 @@
+import 'package:artape_core/artape_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_info.dart';
+import '../../core/strings.dart';
+import '../../core/units_ui.dart';
+import '../../data/providers.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -15,6 +20,29 @@ class SettingsPage extends StatelessWidget {
       appBar: AppBar(title: Text(t('Settings', '설정'))),
       body: ListView(
         children: [
+          Consumer(
+            builder: (context, ref, _) => ListTile(
+              title: Text(t('Unit', '단위')),
+              subtitle: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: SegmentedButton<LengthUnit>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final unit in LengthUnit.values)
+                      ButtonSegment(value: unit, label: Text(unitLabel(unit))),
+                  ],
+                  selected: {ref.watch(settingsProvider).unit},
+                  onSelectionChanged: (s) =>
+                      ref.read(settingsProvider.notifier).setUnit(s.single),
+                ),
+              ),
+            ),
+          ),
+          ListTile(
+            title: Text(t('About accuracy', '측정 오차 안내')),
+            subtitle: Text(context.accuracyNotice),
+          ),
+          const Divider(),
           ListTile(
             title: Text(t('Source code', '소스 코드')),
             subtitle: const Text(AppInfo.sourceUrl),
