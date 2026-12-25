@@ -241,7 +241,7 @@ class _RulerPainter extends CustomPainter {
         final text = TextPainter(
           text: TextSpan(
             text: '${tick.value.round()}',
-            style: TextStyle(color: color, fontSize: 14),
+            style: TextStyle(color: color, fontFamily: 'Roboto', fontSize: 14),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
