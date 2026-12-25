@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:artape_core/artape_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,6 +8,7 @@ import '../../core/strings.dart';
 import '../../core/units_ui.dart';
 import '../../data/providers.dart';
 import 'record_detail_page.dart';
+import 'share.dart';
 
 class RecordsPage extends ConsumerWidget {
   const RecordsPage({super.key});
@@ -18,7 +20,19 @@ class RecordsPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(context.tr('Records', '기록')),
-        actions: const [UnitMenu()],
+        actions: [
+          if (records.value case final list? when list.isNotEmpty)
+            Builder(
+              builder: (context) => IconButton(
+                tooltip: context.tr('Export CSV', 'CSV 내보내기'),
+                icon: const Icon(Icons.ios_share),
+                onPressed: () => _export(context, ref, [
+                  for (final item in list) item.record,
+                ]),
+              ),
+            ),
+          const UnitMenu(),
+        ],
       ),
       body: records.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -71,6 +85,38 @@ class RecordsPage extends ConsumerWidget {
               ),
       ),
     );
+  }
+
+  Future<void> _export(
+    BuildContext context,
+    WidgetRef ref,
+    List<MeasurementRecord> records,
+  ) async {
+    final settings = ref.read(settingsProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final failed = context.tr('Could not share the file.', '파일을 공유하지 못했습니다.');
+    final csv = recordsToCsv(
+      records,
+      header: [
+        context.tr('Name', '이름'),
+        context.tr('Kind', '종류'),
+        context.tr('Value', '값'),
+        context.tr('Estimated error', '추정 오차'),
+        context.tr('Date', '날짜'),
+      ],
+      kindName: (kind) => kindLabel(context, kind),
+      lengthUnit: settings.unit,
+      areaUnit: settings.areaUnit,
+    );
+    final box = context.findRenderObject() as RenderBox?;
+    try {
+      await ref.read(shareCsvProvider)(
+        csv,
+        box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+      );
+    } on Exception {
+      messenger.showSnackBar(SnackBar(content: Text(failed)));
+    }
   }
 }
 

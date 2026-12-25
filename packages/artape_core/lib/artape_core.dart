@@ -2,6 +2,7 @@
 library;
 
 export 'src/area.dart';
+export 'src/csv.dart';
 export 'src/estimate.dart';
 export 'src/level.dart';
 export 'src/measure.dart';

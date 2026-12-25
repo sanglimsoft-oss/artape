@@ -17,7 +17,7 @@ cutting.
 - Length between two points, chains of points (with an optional closed loop for
   a perimeter) and the area of four corners
 - cm, m, inch and feet
-- Saved measurements with a name and a photo; share as photo and text
+- Saved measurements with a name and a photo; share as photo and text, or export the whole list as CSV
 - Screen ruler (calibrate it with a bank or ID card), spirit level and unit
   converter, also on devices without AR
 
