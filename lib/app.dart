@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:sanglimsoft_design/sanglimsoft_design.dart';
 
 import 'features/home/home_page.dart';
-
-const _accent = Color(0xFF8A6A00);
 
 class App extends StatelessWidget {
   const App({super.key});
@@ -14,11 +13,8 @@ class App extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       supportedLocales: const [Locale('en'), Locale('ko')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: ThemeData(colorSchemeSeed: _accent),
-      darkTheme: ThemeData(
-        colorSchemeSeed: _accent,
-        brightness: Brightness.dark,
-      ),
+      theme: sanglimTheme(Brightness.light),
+      darkTheme: sanglimTheme(Brightness.dark),
       home: const HomePage(),
     );
   }
