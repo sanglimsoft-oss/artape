@@ -8,6 +8,10 @@ No account, no ads, no server: everything stays on the device. English and Korea
 Readings are for reference only. Measure with a real tool before building or
 cutting.
 
+| Records | Ruler | Level |
+|---|---|---|
+| <img src="docs/records.png" width="240" alt="Saved measurements"> | <img src="docs/ruler.png" width="240" alt="Ruler along the edge of the screen"> | <img src="docs/level.png" width="240" alt="Spirit level"> |
+
 ## Features
 
 - Length between two points, chains of points (with an optional closed loop for
