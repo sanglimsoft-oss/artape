@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sanglimsoft_design/sanglimsoft_design.dart';
 
 import '../../core/strings.dart';
 import '../../core/units_ui.dart';
@@ -135,11 +136,18 @@ class _MeasurePageState extends ConsumerState<MeasurePage> {
 
   @override
   Widget build(BuildContext context) {
+    final ready = _stage == _Stage.ready;
     return Scaffold(
       appBar: AppBar(
         title: Text(context.tr('Measure', '측정')),
         actions: const [UnitMenu()],
       ),
+      bottomNavigationBar: ready
+          ? ListenableBuilder(
+              listenable: _session,
+              builder: (context, _) => _dock(context),
+            )
+          : null,
       body: switch (_stage) {
         _Stage.checking => const Center(child: CircularProgressIndicator()),
         _Stage.ready => _camera(context),
@@ -215,7 +223,7 @@ class _MeasurePageState extends ConsumerState<MeasurePage> {
   }) {
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.all(SlGap.xl),
         child: Column(
           children: [
             Icon(icon, size: 48),
@@ -247,81 +255,109 @@ class _MeasurePageState extends ConsumerState<MeasurePage> {
   Widget _camera(BuildContext context) {
     final settings = ref.watch(settingsProvider);
     return LayoutBuilder(
-      builder: (context, constraints) {
-        _viewSize = constraints.biggest;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            const ColoredBox(color: Colors.black),
-            KeyedSubtree(
-              key: ValueKey(_viewGeneration),
-              child: _platform.buildView(
-                onCreated: (ar) => _ar = ar,
-                onFrame: (frame) {
-                  // The picture is frozen out of date while the sheet is open.
-                  if (mounted && !_saving) _session.update(frame);
-                },
-                onError: (message) {
-                  debugPrint('AR error: $message');
-                  if (mounted) setState(() => _stage = _Stage.failed);
-                },
-              ),
-            ),
-            ListenableBuilder(
-              listenable: _session,
-              builder: (context, _) => IgnorePointer(
-                child: CustomPaint(
-                  painter: OverlayPainter(
-                    points: _session.points,
-                    kind: _session.kind,
-                    settings: settings,
-                    matrix: _session.frame.viewProjection,
-                    liveTarget: _session.finished ? null : _session.target,
-                  ),
-                ),
-              ),
-            ),
-            // Exactly at the centre, where the native hit test looks.
-            ListenableBuilder(
-              listenable: _session,
-              builder: (context, _) => Center(
-                child: IgnorePointer(
-                  child: Icon(
-                    _session.target == null
-                        ? Icons.filter_center_focus
-                        : Icons.control_point,
-                    size: 40,
-                    color: _session.stable ? measureColor : Colors.white,
-                    shadows: const [Shadow(blurRadius: 4)],
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 12,
-              right: 12,
-              top: 8,
-              child: ListenableBuilder(
-                listenable: _session,
-                builder: (context, _) => _top(context),
-              ),
-            ),
-            Positioned(
-              left: 8,
-              right: 8,
-              bottom: 8,
-              child: ListenableBuilder(
-                listenable: _session,
-                builder: (context, _) => _controls(context, settings),
-              ),
-            ),
-          ],
-        );
-      },
+      builder: (context, constraints) => Column(
+        children: [
+          Expanded(child: _view(context, settings)),
+          // Scrolls with large text, so the camera keeps some room.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: constraints.maxHeight * 0.6),
+            child: SingleChildScrollView(child: _panel(context)),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _top(BuildContext context) {
+  Widget _view(BuildContext context, Settings settings) => LayoutBuilder(
+    builder: (context, constraints) {
+      _viewSize = constraints.biggest;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          const ColoredBox(color: Colors.black),
+          KeyedSubtree(
+            key: ValueKey(_viewGeneration),
+            child: _platform.buildView(
+              onCreated: (ar) => _ar = ar,
+              onFrame: (frame) {
+                // The picture is frozen out of date while the sheet is open.
+                if (mounted && !_saving) _session.update(frame);
+              },
+              onError: (message) {
+                debugPrint('AR error: $message');
+                if (mounted) setState(() => _stage = _Stage.failed);
+              },
+            ),
+          ),
+          ListenableBuilder(
+            listenable: _session,
+            builder: (context, _) => IgnorePointer(
+              child: CustomPaint(
+                painter: OverlayPainter(
+                  points: _session.points,
+                  kind: _session.kind,
+                  settings: settings,
+                  matrix: _session.frame.viewProjection,
+                  liveTarget: _session.finished ? null : _session.target,
+                ),
+              ),
+            ),
+          ),
+          // Exactly at the centre, where the native hit test looks.
+          ListenableBuilder(
+            listenable: _session,
+            builder: (context, _) => Center(
+              child: IgnorePointer(
+                child: Icon(
+                  _session.target == null
+                      ? Icons.filter_center_focus
+                      : Icons.control_point,
+                  size: 40,
+                  color: _session.stable ? measureColor : Colors.white,
+                  shadows: const [Shadow(blurRadius: 4)],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: SlGap.m,
+            right: SlGap.m,
+            top: SlGap.s,
+            child: ListenableBuilder(
+              listenable: _session,
+              builder: (context, _) => Center(child: _hint(context)),
+            ),
+          ),
+          Positioned(
+            left: SlGap.s,
+            right: SlGap.s,
+            bottom: SlGap.s,
+            child: ListenableBuilder(
+              listenable: _session,
+              builder: (context, _) => _result(context, settings),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
+  /// A surface that stays readable over the camera picture.
+  Widget _plate(BuildContext context, Widget child) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.8),
+      borderRadius: slCorners,
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: SlGap.m,
+        vertical: SlGap.xs,
+      ),
+      child: child,
+    ),
+  );
+
+  Widget _hint(BuildContext context) {
     final frame = _session.frame;
     final hint = !frame.tracking
         ? context.tr(
@@ -338,39 +374,7 @@ class _MeasurePageState extends ConsumerState<MeasurePage> {
         : !_session.stable
         ? context.tr('Hold still…', '잠시 멈춰 주세요…')
         : context.tr('Place a point.', '점을 찍으세요.');
-    return Column(
-      children: [
-        SegmentedButton<MeasurementKind>(
-          showSelectedIcon: false,
-          style: SegmentedButton.styleFrom(
-            backgroundColor: Theme.of(context).colorScheme.surface,
-          ),
-          segments: [
-            for (final kind in MeasurementKind.values)
-              ButtonSegment(value: kind, label: Text(kindLabel(context, kind))),
-          ],
-          selected: {_session.kind},
-          onSelectionChanged: (selected) {
-            if (!_saving) _session.setKind(selected.single);
-          },
-        ),
-        const SizedBox(height: 6),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: Colors.black54,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            child: Text(
-              hint,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white),
-            ),
-          ),
-        ),
-      ],
-    );
+    return _plate(context, Text(hint, textAlign: TextAlign.center));
   }
 
   String? _reading(Settings settings) {
@@ -388,85 +392,130 @@ class _MeasurePageState extends ConsumerState<MeasurePage> {
     return area.selfIntersecting ? '$text (!)' : text;
   }
 
-  Widget _controls(BuildContext context, Settings settings) {
+  /// The measured value and the ways to end a loop, over the camera.
+  Widget _result(BuildContext context, Settings settings) {
     final theme = Theme.of(context);
     final reading = _reading(settings);
     final crossed =
         _session.kind == MeasurementKind.area &&
         _session.points.length == 4 &&
         polygonArea(_session.points).selfIntersecting;
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (reading != null)
-              Text(reading, style: theme.textTheme.headlineSmall),
-            if (crossed)
-              Text(
-                context.tr(
-                  'The edges cross. Tap the corners in order.',
-                  '변이 엇갈립니다. 꼭짓점을 순서대로 찍으세요.',
-                ),
-                style: TextStyle(color: theme.colorScheme.error),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (reading != null) _plate(context, HeroNumber(reading)),
+        if (crossed)
+          _plate(
+            context,
+            Text(
+              context.tr(
+                'The edges cross. Tap the corners in order.',
+                '변이 엇갈립니다. 꼭짓점을 순서대로 찍으세요.',
               ),
-            Wrap(
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: SlGap.s,
+          children: [
+            if (_session.canClose)
+              FilledButton.tonal(
+                onPressed: _session.close,
+                child: Text(context.tr('Close loop', '둘레 닫기')),
+              ),
+            if (_session.canFinish)
+              FilledButton.tonal(
+                onPressed: _session.finish,
+                child: Text(context.tr('Done', '완료')),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// What to measure, and how far to trust it.
+  Widget _panel(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(SlGap.m, SlGap.s, SlGap.m, 0),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: 60 + MediaQuery.textScalerOf(context).scale(28),
+          child: ListenableBuilder(
+            listenable: _session,
+            builder: (context, _) => Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: SlGap.s,
               children: [
-                IconButton(
-                  tooltip: context.tr('Undo', '실행 취소'),
-                  icon: const Icon(Icons.undo),
-                  onPressed: _session.canUndo && !_saving
-                      ? _session.undo
-                      : null,
-                ),
-                IconButton(
-                  tooltip: context.tr('Clear', '모두 지우기'),
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: _session.canUndo && !_saving
-                      ? _session.clear
-                      : null,
-                ),
-                if (!_session.finished)
-                  FilledButton.icon(
-                    icon: const Icon(Icons.add),
-                    label: Text(context.tr('Add point', '점 찍기')),
-                    onPressed: _session.canAdd
-                        ? () {
-                            unawaited(HapticFeedback.selectionClick());
-                            _session.add();
-                          }
-                        : null,
-                  )
-                else
-                  FilledButton.icon(
-                    icon: const Icon(Icons.save_outlined),
-                    label: Text(context.tr('Save', '저장')),
-                    onPressed: _saving ? null : _save,
-                  ),
-                if (_session.canClose)
-                  OutlinedButton(
-                    onPressed: _session.close,
-                    child: Text(context.tr('Close loop', '둘레 닫기')),
-                  ),
-                if (_session.canFinish)
-                  OutlinedButton(
-                    onPressed: _session.finish,
-                    child: Text(context.tr('Done', '완료')),
+                for (final kind in MeasurementKind.values)
+                  Expanded(
+                    child: SlTile(
+                      icon: switch (kind) {
+                        MeasurementKind.length => Icons.horizontal_rule,
+                        MeasurementKind.path => Icons.route,
+                        MeasurementKind.area => Icons.square_foot,
+                      },
+                      label: kindLabel(context, kind),
+                      selected: _session.kind == kind,
+                      onTap: () {
+                        if (!_saving) _session.setKind(kind);
+                      },
+                    ),
                   ),
               ],
             ),
-            Text(
-              context.accuracyNotice,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
+          ),
         ),
+        const SizedBox(height: SlGap.xs),
+        Text(
+          context.accuracyNotice,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    ),
+  );
+
+  Widget _dock(BuildContext context) {
+    final finished = _session.finished;
+    final title = finished
+        ? context.tr('Save', '저장')
+        : context.tr('Add point', '점 찍기');
+    final VoidCallback? act = finished
+        ? (_saving ? null : _save)
+        : _session.canAdd
+        ? () {
+            unawaited(HapticFeedback.selectionClick());
+            _session.add();
+          }
+        : null;
+    final count = _session.points.length;
+    final editable = _session.canUndo && !_saving;
+    return ActionDock(
+      action: ActionDot(
+        icon: finished ? Icons.save_outlined : Icons.add,
+        tooltip: title,
+        onPressed: act,
+      ),
+      title: title,
+      caption: context.tr('Points: $count', '점 $count개'),
+      onTap: act,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: context.tr('Undo', '실행 취소'),
+            icon: const Icon(Icons.undo),
+            onPressed: editable ? _session.undo : null,
+          ),
+          IconButton(
+            tooltip: context.tr('Clear', '모두 지우기'),
+            icon: const Icon(Icons.delete_outline),
+            onPressed: editable ? _session.clear : null,
+          ),
+        ],
       ),
     );
   }

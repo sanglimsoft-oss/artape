@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:artape_core/artape_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sanglimsoft_design/sanglimsoft_design.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
 import '../../core/strings.dart';
@@ -53,7 +54,7 @@ class _LevelViewState extends ConsumerState<LevelView> {
     if (_missing || raw == null) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(32),
+          padding: const EdgeInsets.all(SlGap.xl),
           child: Text(
             _missing
                 ? context.tr(
@@ -79,15 +80,10 @@ class _LevelViewState extends ConsumerState<LevelView> {
     final level = angle.abs() < 0.5;
     final theme = Theme.of(context);
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(SlGap.l),
       child: Column(
         children: [
-          Text(
-            '${angle.abs().toStringAsFixed(1)}°',
-            style: theme.textTheme.displayMedium?.copyWith(
-              color: level ? theme.colorScheme.primary : null,
-            ),
-          ),
+          HeroNumber('${angle.abs().toStringAsFixed(1)}°'),
           Text(
             upright
                 ? context.tr('Edge (phone upright)', '기울기 (세워 든 상태)')
