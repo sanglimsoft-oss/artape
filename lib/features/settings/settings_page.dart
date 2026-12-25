@@ -1,4 +1,5 @@
 import 'package:artape_core/artape_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -43,6 +44,15 @@ class SettingsPage extends StatelessWidget {
             subtitle: Text(context.accuracyNotice),
           ),
           const Divider(),
+          if (defaultTargetPlatform == TargetPlatform.android)
+            ListTile(
+              title: const Text('Google Play Services for AR'),
+              subtitle: Text(context.arCoreNotice),
+              onTap: () => _open(
+                context,
+                Uri.parse('https://policies.google.com/privacy'),
+              ),
+            ),
           ListTile(
             title: Text(t('Source code', '소스 코드')),
             subtitle: const Text(AppInfo.sourceUrl),

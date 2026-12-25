@@ -166,7 +166,15 @@ private class ArMeasureView(
             background.draw(frame, geometryChanged)
             geometryChanged = false
             if (frame.timestamp == 0L) return
-            pendingSnapshot.getAndSet(null)?.let { capture(it) }
+            pendingSnapshot.getAndSet(null)?.let {
+                try {
+                    capture(it)
+                } catch (e: Throwable) {
+                    // Every call needs an answer, or saving would wait forever.
+                    Log.w(TAG, "snapshot failed", e)
+                    main.post { it.success(null) }
+                }
+            }
             send(frame)
         } catch (e: Exception) {
             Log.w(TAG, "frame skipped", e)

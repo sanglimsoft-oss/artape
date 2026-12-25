@@ -34,6 +34,7 @@ class _SaveSheetState extends ConsumerState<SaveSheet> {
     if (_saving) return;
     setState(() => _saving = true);
     final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
     try {
       await ref
           .read(recordsProvider.notifier)
@@ -50,7 +51,8 @@ class _SaveSheetState extends ConsumerState<SaveSheet> {
       }
       return;
     }
-    if (mounted) navigator.pop(true);
+    // A sheet swiped away meanwhile must not pop the page below it.
+    if (mounted && (route?.isCurrent ?? false)) navigator.pop(true);
   }
 
   @override

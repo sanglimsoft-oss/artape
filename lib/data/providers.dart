@@ -10,6 +10,7 @@ final storeProvider = Provider<Store>((ref) => FileStore());
 
 const _settingsFile = 'settings.json';
 const _recordsFile = 'measurements.json';
+const _damagedRecordsFile = 'measurements.damaged.json';
 
 class Settings {
   const Settings({
@@ -35,6 +36,7 @@ class Settings {
 
 class SettingsController extends Notifier<Settings> {
   bool _changed = false;
+  Future<void> _writing = Future.value();
 
   @override
   Settings build() {
@@ -58,7 +60,10 @@ class SettingsController extends Notifier<Settings> {
     state = Settings(
       unit:
           LengthUnit.values.asNameMap()[json['unit']] ?? LengthUnit.centimeter,
-      pixelsPerInch: ppi is num && ppi > 0 ? ppi.toDouble() : null,
+      // Values no phone or tablet can have would break the screen ruler.
+      pixelsPerInch: ppi is num && ppi >= 40 && ppi <= 1000
+          ? ppi.toDouble()
+          : null,
       level: level,
     );
   }
@@ -86,13 +91,18 @@ class SettingsController extends Notifier<Settings> {
   void _save(Settings next) {
     _changed = true;
     state = next;
-    unawaited(
-      ref.read(storeProvider).writeJson(_settingsFile, {
-        'unit': next.unit.name,
-        'pixelsPerInch': next.pixelsPerInch,
-        'level': next.level.toJson(),
-      }),
-    );
+    final store = ref.read(storeProvider);
+    // Writes are chained so that two quick changes never share the file.
+    _writing = _writing
+        .then(
+          (_) => store.writeJson(_settingsFile, {
+            'unit': next.unit.name,
+            'pixelsPerInch': next.pixelsPerInch,
+            'level': next.level.toJson(),
+          }),
+        )
+        // The choice still applies until the app is closed.
+        .catchError((Object _) {});
   }
 }
 
@@ -117,27 +127,42 @@ class RecordsController extends AsyncNotifier<List<SavedMeasurement>> {
 
   @override
   Future<List<SavedMeasurement>> build() async {
-    final json = await ref.watch(storeProvider).readJson(_recordsFile);
+    final store = ref.watch(storeProvider);
+    final json = await store.readJson(_recordsFile);
+    if (json == null) return [];
     final result = <SavedMeasurement>[];
-    if (json is List) {
-      for (final item in json) {
-        if (item is! Map<String, Object?>) continue;
-        final record = item['record'];
-        final photo = item['photo'];
-        if (record is! Map<String, Object?>) continue;
-        try {
-          result.add(
-            SavedMeasurement(
-              MeasurementRecord.fromJson(record),
-              photo: photo is String ? photo : null,
-            ),
-          );
-        } on FormatException {
-          // Skip a single damaged entry.
-        }
+    final items = json is List ? json : const <Object?>[];
+    var damaged = json is! List;
+    for (final item in items) {
+      final saved = _parse(item);
+      if (saved == null) {
+        damaged = true;
+      } else {
+        result.add(saved);
       }
     }
+    // The next save drops what could not be read, so keep a copy of it.
+    if (damaged) {
+      // Copied as bytes: a number such as 1e999 cannot be encoded again.
+      final raw = await store.readBytes(_recordsFile);
+      if (raw != null) await store.writeBytes(_damagedRecordsFile, raw);
+    }
     return result;
+  }
+
+  static SavedMeasurement? _parse(Object? item) {
+    if (item is! Map<String, Object?>) return null;
+    final record = item['record'];
+    final photo = item['photo'];
+    if (record is! Map<String, Object?>) return null;
+    try {
+      final parsed = MeasurementRecord.fromJson(record);
+      // Absurdly far points overflow to a value that cannot be shown.
+      if (!parsed.value.isFinite) return null;
+      return SavedMeasurement(parsed, photo: photo is String ? photo : null);
+    } on FormatException {
+      return null;
+    }
   }
 
   Future<void> add(MeasurementRecord record, {Uint8List? photo}) async {
@@ -181,7 +206,8 @@ class RecordsController extends AsyncNotifier<List<SavedMeasurement>> {
     List<SavedMeasurement> Function(List<SavedMeasurement>) change,
   ) async {
     final current = await future;
-    final next = change(state.value ?? current);
+    final previous = state.value ?? current;
+    final next = change(previous);
     state = AsyncData(next);
     // Writes are chained so that an older list never lands last.
     final write = _writing.then(
@@ -191,7 +217,13 @@ class RecordsController extends AsyncNotifier<List<SavedMeasurement>> {
       ]),
     );
     _writing = write.catchError((Object _) {});
-    await write;
+    try {
+      await write;
+    } catch (_) {
+      // What could not be written is not shown as saved.
+      if (identical(state.value, next)) state = AsyncData(previous);
+      rethrow;
+    }
   }
 }
 

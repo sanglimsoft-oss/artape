@@ -121,7 +121,17 @@ class RecordDetailPage extends ConsumerWidget {
         ],
       ),
     );
-    if (label != null) await records.rename(record.id, label.trim());
+    if (label == null || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final failed = context.tr(
+      'Could not save. Try again.',
+      '저장하지 못했습니다. 다시 시도하세요.',
+    );
+    try {
+      await records.rename(record.id, label.trim());
+    } on Exception {
+      messenger.showSnackBar(SnackBar(content: Text(failed)));
+    }
   }
 
   Future<void> _delete(BuildContext context, WidgetRef ref) async {
@@ -143,9 +153,15 @@ class RecordDetailPage extends ConsumerWidget {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final failed = context.tr('Could not delete.', '삭제하지 못했습니다.');
     navigator.pop();
-    await records.remove(id);
+    try {
+      await records.remove(id);
+    } on Exception {
+      messenger.showSnackBar(SnackBar(content: Text(failed)));
+    }
   }
 
   Future<void> _share(

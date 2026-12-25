@@ -165,6 +165,8 @@ class _ChannelArSession implements ArSession {
       return await channel.invokeMethod<Uint8List>('snapshot');
     } on PlatformException {
       return null;
+    } on MissingPluginException {
+      return null;
     }
   }
 }

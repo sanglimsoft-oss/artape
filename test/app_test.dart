@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:artape/app.dart';
@@ -191,6 +192,55 @@ void main() {
     expect(record.value, closeTo(1, 1e-9));
     session.undo();
     expect(session.finished, isFalse);
+  });
+
+  test('records and settings come back after a restart', () async {
+    final directory = await Directory.systemTemp.createTemp('artape');
+    addTearDown(() => directory.delete(recursive: true));
+    Future<ProviderContainer> start() async {
+      final container = ProviderContainer(
+        overrides: [storeProvider.overrideWithValue(FileStore(directory))],
+      );
+      addTearDown(container.dispose);
+      container.listen(recordsProvider, (_, _) {});
+      await container.read(recordsProvider.future);
+      return container;
+    }
+
+    final first = await start();
+    await first
+        .read(recordsProvider.notifier)
+        .add(
+          MeasurementRecord(
+            id: '1',
+            kind: MeasurementKind.length,
+            points: const [Vec3(0, 0, 0), Vec3(1, 0, 0)],
+            createdAt: DateTime(2026),
+            label: 'table',
+          ),
+        );
+
+    final second = await start();
+    final restored = await second.read(recordsProvider.future);
+    expect(restored.single.record.label, 'table');
+    expect(restored.single.record.value, closeTo(1, 1e-9));
+
+    // One bad entry is skipped and the original is kept aside.
+    final file = File('${directory.path}/measurements.json');
+    final text = await file.readAsString();
+    await file.writeAsString('[{"record": 1},${text.substring(1)}');
+    final third = await start();
+    expect((await third.read(recordsProvider.future)).length, 1);
+    expect(
+      File('${directory.path}/measurements.damaged.json').existsSync(),
+      isTrue,
+    );
+
+    // Bytes that are not UTF-8 do not stop the app.
+    await file.writeAsBytes([0xff, 0xfe, 0x00]);
+    final fourth = await start();
+    expect(await fourth.read(recordsProvider.future), isEmpty);
+    expect(File('${file.path}.broken').existsSync(), isTrue);
   });
 
   test('lost tracking removes the target', () {

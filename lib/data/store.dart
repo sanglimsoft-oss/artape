@@ -21,6 +21,9 @@ abstract class Store {
 }
 
 class FileStore implements Store {
+  FileStore([Directory? directory])
+    : _directory = directory == null ? null : Future.value(directory);
+
   Future<Directory>? _directory;
 
   Future<File> _file(String name) async {
@@ -33,7 +36,8 @@ class FileStore implements Store {
     final file = await _file(name);
     if (!await file.exists()) return null;
     try {
-      return jsonDecode(await file.readAsString());
+      // Decoding here turns invalid UTF-8 into a FormatException as well.
+      return jsonDecode(utf8.decode(await file.readAsBytes()));
     } on FormatException {
       // Keep the unreadable file aside so that a later save cannot destroy it.
       await file.rename('${file.path}.broken');

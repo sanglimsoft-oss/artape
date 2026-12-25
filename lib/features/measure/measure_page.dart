@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:artape_core/artape_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -94,38 +95,42 @@ class _MeasurePageState extends ConsumerState<MeasurePage> {
     );
     if (record == null) return;
     setState(() => _saving = true);
-    final matrix = _session.frame.viewProjection;
-    final settings = ref.read(settingsProvider);
-    final camera = await _ar?.snapshot();
-    final photo = camera == null
-        ? null
-        : await composePhoto(
-            camera,
-            (scale) => OverlayPainter(
-              points: record.points,
-              kind: record.kind,
-              settings: settings,
-              matrix: matrix,
-              scale: scale,
-            ),
-            viewWidth: _viewSize.width,
-          );
-    if (!mounted) return;
-    final saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => SaveSheet(record: record, photo: photo),
-    );
-    if (!mounted) return;
-    setState(() => _saving = false);
-    if (saved == true) {
-      _session.clear();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.tr('Saved to records.', '기록에 저장했습니다.'))),
-      );
+    var saved = false;
+    try {
+      final matrix = _session.frame.viewProjection;
+      final settings = ref.read(settingsProvider);
+      final camera = await _ar?.snapshot();
+      final photo = camera == null
+          ? null
+          : await composePhoto(
+              camera,
+              (scale) => OverlayPainter(
+                points: record.points,
+                kind: record.kind,
+                settings: settings,
+                matrix: matrix,
+                scale: scale,
+              ),
+              viewWidth: _viewSize.width,
+            );
+      if (!mounted) return;
+      saved =
+          await showModalBottomSheet<bool>(
+            context: context,
+            isScrollControlled: true,
+            useSafeArea: true,
+            showDragHandle: true,
+            builder: (_) => SaveSheet(record: record, photo: photo),
+          ) ??
+          false;
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
+    if (!mounted || !saved) return;
+    _session.clear();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.tr('Saved to records.', '기록에 저장했습니다.'))),
+    );
   }
 
   @override
@@ -169,6 +174,9 @@ class _MeasurePageState extends ConsumerState<MeasurePage> {
           ),
           action: context.tr('Allow camera', '카메라 허용'),
           onAction: _allowCamera,
+          footnote: defaultTargetPlatform == TargetPlatform.android
+              ? context.arCoreNotice
+              : null,
         ),
         _Stage.denied => _notice(
           context,
@@ -203,6 +211,7 @@ class _MeasurePageState extends ConsumerState<MeasurePage> {
     String message, {
     String? action,
     VoidCallback? onAction,
+    String? footnote,
   }) {
     return Center(
       child: SingleChildScrollView(
@@ -221,6 +230,14 @@ class _MeasurePageState extends ConsumerState<MeasurePage> {
               onPressed: widget.onOpenTools,
               child: Text(context.tr('Use ruler and level', '자·수평계 사용')),
             ),
+            if (footnote != null) ...[
+              const SizedBox(height: 24),
+              Text(
+                footnote,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
           ],
         ),
       ),
@@ -333,7 +350,9 @@ class _MeasurePageState extends ConsumerState<MeasurePage> {
               ButtonSegment(value: kind, label: Text(kindLabel(context, kind))),
           ],
           selected: {_session.kind},
-          onSelectionChanged: (selected) => _session.setKind(selected.single),
+          onSelectionChanged: (selected) {
+            if (!_saving) _session.setKind(selected.single);
+          },
         ),
         const SizedBox(height: 6),
         DecoratedBox(
@@ -401,12 +420,16 @@ class _MeasurePageState extends ConsumerState<MeasurePage> {
                 IconButton(
                   tooltip: context.tr('Undo', '실행 취소'),
                   icon: const Icon(Icons.undo),
-                  onPressed: _session.canUndo ? _session.undo : null,
+                  onPressed: _session.canUndo && !_saving
+                      ? _session.undo
+                      : null,
                 ),
                 IconButton(
                   tooltip: context.tr('Clear', '모두 지우기'),
                   icon: const Icon(Icons.delete_outline),
-                  onPressed: _session.canUndo ? _session.clear : null,
+                  onPressed: _session.canUndo && !_saving
+                      ? _session.clear
+                      : null,
                 ),
                 if (!_session.finished)
                   FilledButton.icon(
